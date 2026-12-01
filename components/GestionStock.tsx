@@ -20,7 +20,6 @@ import { dibujarEtiquetasEnDoc } from '../lib/etiquetasPdf';
 import { prepararImagenRedimensionada, subirArchivoAStorage } from '../lib/imageUtils';
 import { useToast } from './ui/Avisos';
 
-const CATEGORIAS_DEFAULT: { id: string; label: string }[] = [];
 
 const COLUMNAS_PRECIO = [
   { id: 'precio_costo', label: 'Costo' },
@@ -1484,7 +1483,7 @@ export default function Stock({ stock = [], setStock, darkMode = true }: any) {
   const [soportaVisibleWeb, setSoportaVisibleWeb] = useState<boolean | null>(null);
   const [guardandoCategoria, setGuardandoCategoria] = useState(false);
 
-  const [categorias, setCategorias] = useState<{ id: string; label: string; imagen_url?: string | null }[]>(CATEGORIAS_DEFAULT);
+  const [categorias, setCategorias] = useState<{ id: string; label: string; imagen_url?: string | null }[]>([]);
 
 
   const [subcategoriasDB, setSubcategoriasDB] = useState<{ id: any; categoria: string; nombre: string }[]>([]);
@@ -1790,7 +1789,7 @@ export default function Stock({ stock = [], setStock, darkMode = true }: any) {
         docRef.setFont("helvetica", "bold");
         docRef.setFontSize(16);
         docRef.setTextColor(22, 163, 74);
-        docRef.text("Catálogo Mayorista Libreria Antartida", pageWidth / 2, 16, { align: 'center' });
+        docRef.text("Catálogo Mayorista AUTO ZONE", pageWidth / 2, 16, { align: 'center' });
         docRef.setFontSize(11);
         docRef.setTextColor(100, 116, 139);
         docRef.text(`Lista de precios de ${categoriaNombre} - Fecha: ${fechaStr}`, pageWidth / 2, 23, { align: 'center' });
@@ -1969,7 +1968,7 @@ export default function Stock({ stock = [], setStock, darkMode = true }: any) {
         docRef.setFont('helvetica', 'bold');
         docRef.setFontSize(15);
         docRef.setTextColor(22, 163, 74);
-        docRef.text('Catálogo Mayorista Libreria Antartida', W / 2, 12, { align: 'center' });
+        docRef.text('Catálogo Mayorista AUTO ZONE', W / 2, 12, { align: 'center' });
         docRef.setFontSize(10);
         docRef.setTextColor(100, 116, 139);
         docRef.text(`Lista de precios${grupoTitulo ? ` › ${grupoTitulo}` : ''} - Fecha: ${fechaStr}`, W / 2, 18, { align: 'center' });
@@ -2059,7 +2058,7 @@ export default function Stock({ stock = [], setStock, darkMode = true }: any) {
         doc.setFont('helvetica', 'normal');
         doc.setFontSize(7.5);
         doc.setTextColor(148, 163, 184);
-        doc.text('Catálogo Mayorista Libreria Antartida', M, H - 6);
+        doc.text('Catálogo Mayorista AUTO ZONE', M, H - 6);
         doc.text(`Página ${p} de ${totalPaginas}`, W - M, H - 6, { align: 'right' });
       }
 

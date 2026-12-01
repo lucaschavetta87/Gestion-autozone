@@ -25,7 +25,7 @@ interface Venta { id: number; fecha?: string | null; total?: number | string | n
 
 type TabKey = "inicio" | "stock" | "ventas" | "ventas_mayoristas" | "pedidos_web" | "clientes" | "caja" | "usuarios" | "pagina_web" | "portada_web" | "mercadolibre";
 
-const APP_TITLE = "Libreria - Antartida";
+const APP_TITLE = "AUTO ZONE";
 
 export const dynamic = "force-dynamic";
 
@@ -97,7 +97,7 @@ export default function Home() {
     const userLow = user.trim().toLowerCase();
     const passTrim = pass.trim();
 
-    if ((userLow === "antartida" && passTrim === "antartida1234") || (userLow === "admin" && passTrim === "admin123")) {
+    if ((userLow === "autozone" && passTrim === "autozone1234") || (userLow === "admin" && passTrim === "admin123")) {
       setUsuarioActivo({
         nombre: "Administrador",
         username: "admin",
@@ -175,7 +175,7 @@ export default function Home() {
               width: "56px", height: "56px", margin: "0 auto 14px", borderRadius: "16px",
               background: "linear-gradient(180deg, #4f46e5 0%, #6366f1 100%)",
               display: "flex", alignItems: "center", justifyContent: "center", fontSize: "26px"
-            }}>📚</div>
+            }}>🏎️</div>
 
             <h1 style={{ fontWeight: 800, margin: "0 0 4px", fontSize: isMobile ? "1.35rem" : "1.6rem", color: theme.text }}>{APP_TITLE}</h1>
             <p style={{ margin: 0, fontSize: "0.82rem", color: theme.subtext }}>Sistema de gestión</p>
@@ -283,8 +283,8 @@ export default function Home() {
           {activeTab === "pagina_web" && (
             <div style={{ width: "100%", display: "flex", flexDirection: "column" }}>
               <iframe
-                src="https://antartida.sistemasmendoza.com.ar"
-                title="Librería Antártida"
+                src="https://autozone.sistemasmendoza.com.ar"
+                title="AUTO ZONE"
                 style={{
                   width: '100%',
                   height: isMobile ? 'calc(100vh - 90px)' : 'calc(100vh - 80px)',

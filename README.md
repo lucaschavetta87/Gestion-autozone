@@ -1,4 +1,4 @@
-# Sistema de Gestión - Librería Antártida
+# Sistema de Gestión - AUTO ZONE
 
 Aplicacion interna para administrar stock, ventas, clientes, caja y la portada de la
 pagina web publica.

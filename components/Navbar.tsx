@@ -128,7 +128,7 @@ export default function Navbar({ activeTab, setActiveTab, darkMode, setDarkMode,
       {/* Marca */}
       <button
         onClick={() => setActiveTab('inicio')}
-        title="Libreria - Antartida"
+        title="AUTO ZONE"
         style={{
           background: 'none', border: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center',
           gap: 10, padding: isCollapsed ? 0 : '4px', justifyContent: isCollapsed ? 'center' : 'flex-start', marginBottom: 14
@@ -143,7 +143,7 @@ export default function Navbar({ activeTab, setActiveTab, darkMode, setDarkMode,
         </span>
         {!isCollapsed && (
           <span style={{ textAlign: 'left', minWidth: 0 }}>
-            <span style={{ color: '#fff', fontSize: '0.92rem', lineHeight: 1.15, display: 'block', fontWeight: 800 }}>Libreria - Antartida</span>
+            <span style={{ color: '#fff', fontSize: '0.92rem', lineHeight: 1.15, display: 'block', fontWeight: 800 }}>AUTO ZONE</span>
             <span style={{ fontSize: '0.6rem', color: SUPERFICIE_MARCA.textoTenue, letterSpacing: '0.06em', textTransform: 'uppercase', fontWeight: 700 }}>Sistema de Gestión</span>
           </span>
         )}
