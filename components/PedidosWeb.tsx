@@ -22,6 +22,9 @@ interface Pedido {
   total: number;
   estado: string;
   vendedor?: string;
+  cliente_id?: number | null;
+  cliente_email?: string | null;
+  descuento?: number | null;
 }
 
 /* ============================================================
@@ -510,10 +513,16 @@ export default function PedidosWeb({ darkMode = true, vendedorActual = '', vende
     setPedidoACompletar(pedido);
     setVendedorCobro((pedidoSeleccionado?.id === pedido.id ? vendedorTrabajo : getVendedor(pedido)).trim() || vendedorPorDefecto);
     setMetodoPagoSeleccionado('Efectivo');
-    const coincidencia = clientesLista.find(c => 
-      c.nombre?.toLowerCase().trim() === pedido.nombre?.toLowerCase().trim() ||
-      c.telefono?.toString().trim() === pedido.telefono?.toString().trim()
-    );
+    // Primero por el id que ya quedó vinculado desde la web, después por
+    // nombre/teléfono como respaldo para pedidos viejos.
+    const coincidencia =
+      (pedido.cliente_id
+        ? clientesLista.find(c => String(c.id) === String(pedido.cliente_id))
+        : null) ||
+      clientesLista.find(c =>
+        c.nombre?.toLowerCase().trim() === pedido.nombre?.toLowerCase().trim() ||
+        c.telefono?.toString().trim() === pedido.telefono?.toString().trim()
+      );
     setClienteIdSeleccionado(coincidencia ? String(coincidencia.id) : (clientesLista[0]?.id ? String(clientesLista[0].id) : ''));
     // Cargar datos de dirección del cliente si existe
     if (coincidencia) {
@@ -745,9 +754,20 @@ export default function PedidosWeb({ darkMode = true, vendedorActual = '', vende
       doc.setFont("helvetica", "normal");
       doc.text(`Nombre: ${pedido.nombre}`, 10, 60);
       doc.text(`Teléfono: ${pedido.telefono}`, 10, 67);
-      
-      doc.text(`Entrega: ${pedido.metodo_envio === 'envio' ? 'Envío a Domicilio' : 'Retiro en Local'}`, 10, 74);
-      let yDatos = 81;
+
+      let yDoc = 74;
+      if (pedido.cliente_email) {
+        doc.text(`Email: ${pedido.cliente_email}`, 10, yDoc);
+        yDoc += 7;
+      }
+      if (Number(pedido.descuento) > 0) {
+        doc.text(`Descuento cliente web: ${Number(pedido.descuento)}% extra sobre mayorista`, 10, yDoc);
+        yDoc += 7;
+      }
+
+      doc.text(`Entrega: ${pedido.metodo_envio === 'envio' ? 'Envío a Domicilio' : 'Retiro en Local'}`, 10, yDoc);
+      yDoc += 7;
+      let yDatos = yDoc;
       if (pedido.metodo_envio === 'envio') {
         doc.text(`Dirección: ${pedido.direccion}`, 10, yDatos);
         yDatos += 7;
@@ -872,6 +892,8 @@ export default function PedidosWeb({ darkMode = true, vendedorActual = '', vende
             <div class="destino-titulo">Destinatario</div>
             <div class="destino-nombre">${pedido.nombre || '—'}</div>
             ${pedido.telefono ? `<div class="destino-dato">📞 ${pedido.telefono}</div>` : ''}
+            ${pedido.cliente_email ? `<div class="destino-dato">✉️ ${pedido.cliente_email}</div>` : ''}
+            ${Number(pedido.descuento) > 0 ? `<div class="destino-dato">🏷️ Descuento web: ${Number(pedido.descuento)}% extra</div>` : ''}
             ${pedido.direccion ? `<div class="destino-dato">📍 ${pedido.direccion}</div>` : ''}
             <div class="destino-dato">🚚 ${metodoEnvio}</div>
           </div>
@@ -901,8 +923,11 @@ export default function PedidosWeb({ darkMode = true, vendedorActual = '', vende
 
   const pedidosFiltrados = pedidos.filter(p => {
     const pasaFiltro = filtroEstado === 'todos' || p.estado === filtroEstado;
-    const pasaBusqueda = p.nombre.toLowerCase().includes(busqueda.toLowerCase()) || 
-                         p.id.toString().includes(busqueda);
+    const terminoBusqueda = busqueda.toLowerCase();
+    const pasaBusqueda = p.nombre.toLowerCase().includes(terminoBusqueda) ||
+                         p.id.toString().includes(terminoBusqueda) ||
+                         (p.cliente_email || '').toLowerCase().includes(terminoBusqueda) ||
+                         (p.telefono || '').toLowerCase().includes(terminoBusqueda);
     return pasaFiltro && pasaBusqueda;
   });
 
@@ -1554,6 +1579,19 @@ export default function PedidosWeb({ darkMode = true, vendedorActual = '', vende
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
                   <span style={{ fontSize: '0.8rem', fontWeight: 800, color: theme.subtext }}>#PED-{pedido.id.toString().padStart(4, '0')}</span>
                   <h3 style={{ margin: 0, fontSize: '1.25rem', fontWeight: 900, color: theme.text }}>{pedido.nombre}</h3>
+                  {pedido.cliente_email && (
+                    <span style={{ fontSize: '0.78rem', color: theme.subtext }}>✉️ {pedido.cliente_email}</span>
+                  )}
+                  {Number(pedido.descuento) > 0 && (
+                    <span style={{ fontSize: '0.72rem', fontWeight: 800, color: '#a78bfa' }}>
+                      🌐 Cliente web · {Number(pedido.descuento)}% extra sobre mayorista
+                    </span>
+                  )}
+                  {pedido.cliente_id && !pedido.cliente_email && (
+                    <span style={{ fontSize: '0.72rem', fontWeight: 800, color: '#a78bfa' }}>
+                      🌐 Pedido de cliente web #{pedido.cliente_id}
+                    </span>
+                  )}
                 </div>
                 <span style={{ 
                   padding: '6px 12px', borderRadius: '999px', fontSize: '0.75rem', fontWeight: 900, textTransform: 'uppercase', 
@@ -1633,7 +1671,16 @@ export default function PedidosWeb({ darkMode = true, vendedorActual = '', vende
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '16px', fontSize: '0.95rem', color: theme.text }}>
                   <div><strong style={{ color: theme.subtext, fontSize: '0.8rem', display: 'block' }}>NOMBRE</strong> {pedidoSeleccionado.nombre}</div>
                   <div><strong style={{ color: theme.subtext, fontSize: '0.8rem', display: 'block' }}>TELÉFONO</strong> {pedidoSeleccionado.telefono}</div>
+                  {pedidoSeleccionado.cliente_email && (
+                    <div><strong style={{ color: theme.subtext, fontSize: '0.8rem', display: 'block' }}>EMAIL</strong> {pedidoSeleccionado.cliente_email}</div>
+                  )}
                   <div><strong style={{ color: theme.subtext, fontSize: '0.8rem', display: 'block' }}>ENTREGA</strong> {pedidoSeleccionado.metodo_envio === 'envio' ? 'A Domicilio 🏍️' : 'Retiro en Local 🏬'}</div>
+                  {Number(pedidoSeleccionado.descuento) > 0 && (
+                    <div><strong style={{ color: theme.subtext, fontSize: '0.8rem', display: 'block' }}>DESCUENTO</strong> {Number(pedidoSeleccionado.descuento)}% extra sobre mayorista</div>
+                  )}
+                  {pedidoSeleccionado.cliente_id && (
+                    <div><strong style={{ color: theme.subtext, fontSize: '0.8rem', display: 'block' }}>CUENTA</strong> Cliente web #{pedidoSeleccionado.cliente_id}</div>
+                  )}
                   <div style={{ gridColumn: '1 / -1' }}><strong style={{ color: theme.subtext, fontSize: '0.8rem', display: 'block' }}>DIRECCIÓN</strong> {pedidoSeleccionado.metodo_envio === 'envio' ? pedidoSeleccionado.direccion : '-'}</div>
                 </div>
                 

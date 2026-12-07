@@ -3,10 +3,12 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { supabase } from '../app/supabase';
 import { useToast } from './ui/Avisos';
+import ClientesWeb from './ClientesWeb';
 
 export default function ClientesCC({ darkMode = true }: { darkMode?: boolean }) {
   const toast = useToast();
   const { confirmar } = toast;
+  const [vistaClientes, setVistaClientes] = useState<'cc' | 'web'>('cc');
   const [clientes, setClientes] = useState<any[]>([]);
   const [nombre, setNombre] = useState('');
   const [telefono, setTelefono] = useState('');
@@ -222,9 +224,45 @@ export default function ClientesCC({ darkMode = true }: { darkMode?: boolean }) 
 
   const cambiarPagina = (numeroPagina: number) => setPaginaActual(numeroPagina);
 
+  const tabStyle = (activo: boolean): React.CSSProperties => ({
+    padding: '11px 20px',
+    borderRadius: '12px',
+    border: `1px solid ${activo ? 'transparent' : theme.border}`,
+    backgroundColor: activo ? '#8B5CF6' : 'transparent',
+    color: activo ? '#ffffff' : theme.subtext,
+    fontWeight: 800,
+    fontSize: '0.9rem',
+    cursor: 'pointer',
+    transition: 'all 0.2s',
+    whiteSpace: 'nowrap',
+  });
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '25px', padding: '10px', width: '100%' }}>
-      
+      {/* SELECTOR DE SUB-PESTAÑAS */}
+      <div
+        style={{
+          display: 'flex',
+          gap: '10px',
+          flexWrap: 'wrap',
+          backgroundColor: theme.card,
+          border: `1px solid ${theme.border}`,
+          borderRadius: '16px',
+          padding: '10px',
+        }}
+      >
+        <button type="button" style={tabStyle(vistaClientes === 'cc')} onClick={() => setVistaClientes('cc')}>
+          💳 Cuentas Corrientes
+        </button>
+        <button type="button" style={tabStyle(vistaClientes === 'web')} onClick={() => setVistaClientes('web')}>
+          🌐 Clientes Web
+        </button>
+      </div>
+
+      {vistaClientes === 'web' ? (
+        <ClientesWeb darkMode={darkMode} />
+      ) : (
+        <>
       {/* SECCIÓN ARRIBA: INGRESO DE CLIENTE + TOTAL CC */}
       <div style={{ display: 'flex', flexDirection: isMobile ? 'column' : 'row', gap: '20px', width: '100%' }}>
         
@@ -435,6 +473,8 @@ export default function ClientesCC({ darkMode = true }: { darkMode?: boolean }) 
           </div>
         )}
       </div>
+        </>
+      )}
 
     </div>
   );
