@@ -17,7 +17,7 @@ import OjoVisibilidad, { TipoOcultable, ocultaEnWeb } from './ui/OjoVisibilidad'
 import { generarIdCategoria, ordenarCategorias } from '../lib/categorias';
 import { normalizarCodigo, barcodeSvg } from '../lib/codigobarras';
 import { dibujarEtiquetasEnDoc } from '../lib/etiquetasPdf';
-import { prepararImagenRedimensionada, subirArchivoAStorage } from '../lib/imageUtils';
+import { prepararImagenRedimensionada, subirArchivoAStorage, normalizarUrlImagen } from '../lib/imageUtils';
 import { useToast } from './ui/Avisos';
 
 
@@ -36,6 +36,10 @@ type Seleccion = { cat: string; sub: string | null; subsub?: string | null };
 
 const capitalizar = (t: string) => t.replace(/\S+/g, (w) => w.charAt(0).toUpperCase() + w.slice(1));
 const nuevoId = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
+
+// Normaliza las URLs de imagen de las categorias que vienen de la base.
+const normalizarCategorias = (filas: any[]) =>
+  (filas || []).map((c) => ({ ...c, imagen_url: normalizarUrlImagen(c?.imagen_url) }));
 
 function ModalImportarExcel({ isOpen, onClose, categorias, stock, setStock, darkMode, setSel }: any) {
   const toast = useToast();
@@ -1536,14 +1540,14 @@ export default function Stock({ stock = [], setStock, darkMode = true }: any) {
     try {
       const completas = await supabase.from('categorias').select('id, label, orden, imagen_url, visible_web');
       if (!completas.error && completas.data) {
-        setCategorias(completas.data as any);
+        setCategorias(normalizarCategorias(completas.data as any));
         setSoportaVisibleWeb(true);
         return;
       }
 
       const sinOjito = await supabase.from('categorias').select('id, label, orden, imagen_url');
       if (!sinOjito.error && sinOjito.data) {
-        setCategorias(sinOjito.data as any);
+        setCategorias(normalizarCategorias(sinOjito.data as any));
         setSoportaVisibleWeb(false);
         toast.avisar(
           'El ojito de visibilidad todavía no está disponible: falta la columna visible_web en Supabase (ejecutá scripts/visibilidad_web.sql).',
@@ -1555,7 +1559,7 @@ export default function Stock({ stock = [], setStock, darkMode = true }: any) {
 
       const { data, error } = await supabase.from('categorias').select('*');
       if (!error && data) {
-        setCategorias(data as any);
+        setCategorias(normalizarCategorias(data as any));
         setSoportaVisibleWeb(data.length > 0 && typeof data[0] === 'object' && 'visible_web' in data[0]);
       }
     } catch (err) { console.error('Error al cargar categorías:', err); }
@@ -2381,9 +2385,9 @@ export default function Stock({ stock = [], setStock, darkMode = true }: any) {
       categoria: form.categoria.toLowerCase().trim(),
       subcategoria: form.subcategoria ? form.subcategoria.toLowerCase().trim() : null,
       subsubcategoria: form.subsubcategoria ? form.subsubcategoria.toLowerCase().trim() : null,
-      imagen_url: imagenFinal || null,
+      imagen_url: normalizarUrlImagen(imagenFinal) || null,
       variedades: (form.variedades || []).filter(v => v.nombre.trim() !== '').map((v: Variedad) => {
-        const salida: any = { id: v.id, nombre: v.nombre.trim(), codigo: v.codigo.trim(), imagen_url: v.imagen_url || '' };
+        const salida: any = { id: v.id, nombre: v.nombre.trim(), codigo: v.codigo.trim(), imagen_url: normalizarUrlImagen(v.imagen_url) };
         if (v.precio_costo !== undefined && v.precio_costo !== null) salida.precio_costo = Number(v.precio_costo);
         if (v.precio_iva !== undefined && v.precio_iva !== null) salida.precio_iva = Number(v.precio_iva);
         if (v.precio_mayorista !== undefined && v.precio_mayorista !== null) salida.precio_mayorista = Number(v.precio_mayorista);
@@ -2461,7 +2465,7 @@ export default function Stock({ stock = [], setStock, darkMode = true }: any) {
 
     setGuardandoCategoria(true);
     try {
-      let imagenFinal = datos.imagen_url || null;
+      let imagenFinal = normalizarUrlImagen(datos.imagen_url) || null;
       if (datos.archivo) {
         const urlSubida = await subirImagen(datos.archivo);
         if (!urlSubida) {
@@ -2529,7 +2533,7 @@ export default function Stock({ stock = [], setStock, darkMode = true }: any) {
     }
     const id = nombreLimpio.toLowerCase().replace(/\s+/g, '_').replace(/[^\w-]/g, '');
     try {
-      let imagenFinal = imagenUrl?.trim() || null;
+      let imagenFinal = normalizarUrlImagen(imagenUrl) || null;
       if (imagenArchivo) {
         const urlSubida = await subirImagen(imagenArchivo);
         if (!urlSubida) {
@@ -2555,7 +2559,7 @@ export default function Stock({ stock = [], setStock, darkMode = true }: any) {
       return false;
     }
     try {
-      let imagenFinal = imagenUrl?.trim() || null;
+      let imagenFinal = normalizarUrlImagen(imagenUrl) || null;
       if (imagenArchivo) {
         const urlSubida = await subirImagen(imagenArchivo);
         if (!urlSubida) {

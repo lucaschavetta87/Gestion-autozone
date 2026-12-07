@@ -16,6 +16,7 @@ import PedidosWeb from "../components/PedidosWeb";
 
 import MercadoLibre from "../components/MercadoLibre";
 import { paddingContenido } from "../lib/ui";
+import { normalizarUrlImagen } from "../lib/imageUtils";
 import { useToast } from "../components/ui/Avisos";
 import { useTema } from "../components/ui/TemaGlobal";
 
@@ -75,7 +76,17 @@ export default function Home() {
       if (errorProducts) {
         console.error("Error al cargar stock desde Supabase:", errorProducts);
       } else if (dataProducts) {
-        setStock(dataProducts);
+        // Normalizamos las URLs de imagen viejas (IP privada) a rutas relativas
+        // para que se vean a traves del proxy de la app.
+        setStock(
+          (dataProducts as any[]).map((p) => ({
+            ...p,
+            imagen_url: normalizarUrlImagen(p.imagen_url),
+            variedades: Array.isArray(p.variedades)
+              ? p.variedades.map((v: any) => ({ ...v, imagen_url: normalizarUrlImagen(v?.imagen_url) }))
+              : p.variedades
+          }))
+        );
       }
 
       const [oRes, vRes] = await Promise.all([

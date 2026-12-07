@@ -142,6 +142,26 @@ export function prepararImagenRedimensionada(archivo: File, anchoMaximo = 1200):
 }
 
 /**
+ * Convierte una URL de imagen guardada antiguamente con la IP privada
+ * (`http://192.168.100.100:8012/storage/v1/...`) en una ruta relativa al mismo
+ * origen (`/storage/v1/...`). Asi la imagen se sirve a traves del rewrite de
+ * Next y funciona tanto en HTTPS como desde cualquier red.
+ *
+ * Tambien acepta URLs del Supabase hosted y devuelve la ruta /storage/v1, que
+ * el proxy interno reenvia al storage alojado.
+ */
+export function normalizarUrlImagen(url?: string | null): string {
+  const valor = String(url || '').trim();
+  if (!valor) return '';
+  if (/^https?:\/\//i.test(valor)) {
+    const marcador = '/storage/v1/';
+    const indice = valor.indexOf(marcador);
+    if (indice > 0) return valor.slice(indice);
+  }
+  return valor;
+}
+
+/**
  * Sube un archivo a un bucket y devuelve la URL publica.
  * Se usa para no repetir la logica de subida en cada componente.
  */
@@ -168,7 +188,9 @@ export async function subirArchivoAStorage(
     }
 
     const { data } = supabase.storage.from(bucket).getPublicUrl(fileName);
-    return data.publicUrl;
+    // Guardamos una ruta relativa al mismo origen para que la imagen siga
+    // funcionando aunque cambie el dominio o se acceda desde HTTPS.
+    return normalizarUrlImagen(data.publicUrl) || data.publicUrl;
   } catch (err) {
     console.error('Excepcion en subirArchivoAStorage:', err);
     return null;
