@@ -54,6 +54,19 @@ export default function FormularioProducto({
           </div>
         </div>
 
+        {/* FILA 2B: Unidades por bulto */}
+        <div style={{ display: 'flex', gap: '12px', alignItems: 'flex-end', flexWrap: 'wrap' }}>
+          <div style={{ width: isMobile ? '100%' : '200px' }}>
+            <label style={{ fontSize: '0.72rem', color: theme.subtext, fontWeight: '800', display: 'block', marginBottom: '4px', letterSpacing: '0.02em' }}>UNIDADES POR BULTO</label>
+            <input type="number" min="1" step="1" placeholder="1" value={form.unidades_por_bulto ?? ''} onChange={e => setForm({ ...form, unidades_por_bulto: e.target.value })} style={inputStyle} />
+          </div>
+          {Number(form.unidades_por_bulto) > 1 && Number(form.precio_mayorista) > 0 && (
+            <div style={{ fontSize: '0.85rem', color: '#f59e0b', fontWeight: 800, paddingBottom: '16px' }}>
+              Precio por bulto (mayorista × {Number(form.unidades_por_bulto)}): ${(Number(form.precio_mayorista) * Number(form.unidades_por_bulto)).toLocaleString('es-AR')}
+            </div>
+          )}
+        </div>
+
         {/* FILA 3: Selección de Categoría */}
         <div style={{ width: '100%', maxWidth: isMobile ? '100%' : '400px' }}> {/* 🔥 Evitamos que el select ocupe toda la pantalla */}
           <select value={form.categoria} onChange={e => setForm({ ...form, categoria: e.target.value })} style={inputStyle}>

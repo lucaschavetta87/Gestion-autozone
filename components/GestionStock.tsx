@@ -37,11 +37,24 @@ type Seleccion = { cat: string; sub: string | null; subsub?: string | null };
 const capitalizar = (t: string) => t.replace(/\S+/g, (w) => w.charAt(0).toUpperCase() + w.slice(1));
 const nuevoId = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
 
+// Redondeo normal a 2 decimales (desde ,5 hacia arriba). El epsilon evita que
+// 4922.775 se guarde como 4922.774999... y redondee para abajo.
+const redondearPrecio = (n: number) => Math.round((Number(n) + 1e-9) * 100) / 100;
+const sinAcentosTexto = (t: string) =>
+  String(t ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+const slugTexto = (t: string) =>
+  sinAcentosTexto(t)
+    .toLowerCase()
+    .replace(/\s*\/\s*/g, ' ')
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '');
+const idCategoriaDe = (nombre: string) => generarIdCategoria(sinAcentosTexto(nombre));
+
 // Normaliza las URLs de imagen de las categorias que vienen de la base.
 const normalizarCategorias = (filas: any[]) =>
   (filas || []).map((c) => ({ ...c, imagen_url: normalizarUrlImagen(c?.imagen_url) }));
 
-function ModalImportarExcel({ isOpen, onClose, categorias, stock, setStock, darkMode, setSel }: any) {
+function ModalImportarExcel({ isOpen, onClose, categorias, stock, setStock, darkMode, setSel, onCarpetasCreadas }: any) {
   const toast = useToast();
   const [archivoNombre, setArchivoNombre] = useState('');
   const [libroTrabajo, setLibroTrabajo] = useState<XLSX.WorkBook | null>(null);
@@ -65,6 +78,13 @@ function ModalImportarExcel({ isOpen, onClose, categorias, stock, setStock, dark
   const [colMayorista, setColMayorista] = useState<string>('');
   const [colMinorista, setColMinorista] = useState<string>('');
   const [colPromo, setColPromo] = useState<string>('');
+  // Columnas especiales de listas tipo "Sector / Categoría / Unidad por bulto".
+  const [colSector, setColSector] = useState<string>('');
+  const [colCategoriaExcel, setColCategoriaExcel] = useState<string>('');
+  const [colUnidadBulto, setColUnidadBulto] = useState<string>('');
+  const [usarCategoriasExcel, setUsarCategoriasExcel] = useState(false);
+  const [calcularMinorista, setCalcularMinorista] = useState(false);
+  const [recargoMinorista, setRecargoMinorista] = useState('25');
 
   const [modoImportacion, setModoImportacion] = useState<'normal' | 'variedades'>('normal');
   const [nombreProductoVariedades, setNombreProductoVariedades] = useState<string>('');
@@ -150,29 +170,42 @@ function ModalImportarExcel({ isOpen, onClose, categorias, stock, setStock, dark
     });
     setColumnasDetectadas(cabeceras);
     
-    let cNom = '', cCod = '', cCos = '', cIva = '', cMay = '', cMin = '', cPromo = '';
+    let cNom = '', cLargo = '', cCorto = '', cCodGen = '', cCos = '', cIva = '', cMay = '', cMin = '', cPromo = '';
+    let cSector = '', cCatExcel = '', cBulto = '';
     cabeceras.forEach((c, i) => {
        const min = c.toLowerCase();
-       if ((min.includes('ean') || min.includes('cod') || min.includes('barra')) && cCod === '') cCod = i.toString();
-       if ((min.includes('nom') || min.includes('desc') || min.includes('prod') || min.includes('art')) && cNom === '') cNom = i.toString();
-       if ((min.includes('cost') || (min.includes('prec') && !min.includes('iva') && !min.includes('may') && !min.includes('minor') && !min.includes('promo'))) && cCos === '') cCos = i.toString();
-       if (min.includes('iva') && cIva === '') cIva = i.toString();
-       if (min.includes('may') && cMay === '') cMay = i.toString();
-       if (min.includes('minor') && cMin === '') cMin = i.toString();
-       if ((min.includes('promo') || min.includes('oferta')) && cPromo === '') cPromo = i.toString();
+       const idx = i.toString();
+       // Código: se prioriza el código LARGO sobre el corto (los catálogos usan
+       // el largo como código principal).
+       if (min.includes('largo')) { if (cLargo === '') cLargo = idx; return; }
+       if (min.includes('corto')) { if (cCorto === '') cCorto = idx; return; }
+       if ((min.includes('ean') || min.includes('cod') || min.includes('barra')) && cCodGen === '') cCodGen = idx;
+       if ((min.includes('nom') || min.includes('desc') || min.includes('prod') || min.includes('art')) && cNom === '') cNom = idx;
+       // "Precio de Lista" se toma como MAYORISTA por convención de las listas.
+       if (min.includes('lista')) { if (cMay === '') cMay = idx; return; }
+       if ((min.includes('cost') || (min.includes('prec') && !min.includes('iva') && !min.includes('may') && !min.includes('minor') && !min.includes('promo'))) && cCos === '') cCos = idx;
+       if (min.includes('iva') && cIva === '') cIva = idx;
+       if (min.includes('may') && cMay === '') cMay = idx;
+       if (min.includes('minor') && cMin === '') cMin = idx;
+       if ((min.includes('promo') || min.includes('oferta')) && cPromo === '') cPromo = idx;
+       if (min.includes('sector') && cSector === '') cSector = idx;
+       if (min.includes('categ') && !min.includes('sub') && cCatExcel === '') cCatExcel = idx;
+       if (min.includes('bulto') && cBulto === '') cBulto = idx;
     });
-    
+    const cCod = cLargo || cCorto || cCodGen;
+
     setColNombre(cNom); setColCodigo(cCod); setColCosto(cCos); setColIva(cIva); setColMayorista(cMay);
     setColMinorista(cMin); setColPromo(cPromo);
+    setColSector(cSector); setColCategoriaExcel(cCatExcel); setColUnidadBulto(cBulto);
   };
 
   const limpiarPrecio = (valor: any): number => {
     if (!valor) return 0;
-    if (typeof valor === 'number') return Math.round(valor);
+    if (typeof valor === 'number') return redondearPrecio(valor);
     let texto = String(valor).replace(/[^0-9.,]/g, '');
     if (texto.includes(',') && texto.includes('.')) texto = texto.replace(/\./g, '').replace(',', '.');
     else if (texto.includes(',')) texto = texto.replace(',', '.');
-    return Math.round(parseFloat(texto)) || 0;
+    return redondearPrecio(parseFloat(texto)) || 0;
   };
 
   const manejarCambioCategoria = async (val: string) => {
@@ -239,89 +272,200 @@ function ModalImportarExcel({ isOpen, onClose, categorias, stock, setStock, dark
       toast.avisar("Por favor, indicá al menos la columna de 'Nombre / Artículo'.", 'alerta');
       return;
     }
+    if (usarCategoriasExcel && (colSector === '' || colCategoriaExcel === '')) {
+      toast.avisar('Para usar las categorías del Excel indicá las columnas de Sector y Categoría.', 'alerta');
+      return;
+    }
+    if (calcularMinorista && colMayorista === '') {
+      toast.avisar('Para calcular el minorista mapeá la columna de Precio Mayorista.', 'alerta');
+      return;
+    }
+
     setImportando(true);
     try {
+      // -------------------------------------------------------------------
+      // 1) Leer y normalizar las filas del Excel
+      // -------------------------------------------------------------------
+      const recargo = Math.max(0, Number(recargoMinorista) || 0);
+      const filas: any[] = [];
+
+      for (let i = filaCabecera + 1; i < datosCrudos.length; i++) {
+        const row = datosCrudos[i];
+        if (!row || row.length === 0) continue;
+
+        const nombreProducto = row[Number(colNombre)] ? String(row[Number(colNombre)]).trim() : '';
+        if (!nombreProducto || nombreProducto.length < 2 || nombreProducto.toLowerCase().includes('nombre') || nombreProducto.toLowerCase().includes('precio')) continue;
+
+        const codigo = (colCodigo !== '' && row[Number(colCodigo)]) ? String(row[Number(colCodigo)]).trim() : '';
+
+        const datosPrecio: any = {};
+        if (colCosto !== '' && row[Number(colCosto)] !== undefined) datosPrecio.precio_costo = limpiarPrecio(row[Number(colCosto)]);
+        if (colIva !== '' && row[Number(colIva)] !== undefined) datosPrecio.precio_iva = limpiarPrecio(row[Number(colIva)]);
+        if (colMayorista !== '' && row[Number(colMayorista)] !== undefined) datosPrecio.precio_mayorista = limpiarPrecio(row[Number(colMayorista)]);
+        if (colMinorista !== '' && row[Number(colMinorista)] !== undefined) datosPrecio.precio_minorista = limpiarPrecio(row[Number(colMinorista)]);
+        if (colPromo !== '' && row[Number(colPromo)] !== undefined) {
+          const promoVal = String(row[Number(colPromo)]).trim().toLowerCase();
+          datosPrecio.precio_promo = promoVal || null;
+        }
+        // La regla del recargo pisa el minorista que venga del Excel.
+        if (calcularMinorista) {
+          const base = Number(datosPrecio.precio_mayorista) || 0;
+          datosPrecio.precio_minorista = redondearPrecio(base * (1 + recargo / 100));
+        }
+
+        const unidades = colUnidadBulto !== '' ? Number(row[Number(colUnidadBulto)]) : NaN;
+
+        filas.push({
+          nombre: nombreProducto,
+          codigo,
+          datosPrecio,
+          sector: colSector !== '' ? String(row[Number(colSector)] || '').trim() : '',
+          categoriaExcel: colCategoriaExcel !== '' ? String(row[Number(colCategoriaExcel)] || '').trim() : '',
+          unidadesBulto: Number.isFinite(unidades) && unidades > 0 ? unidades : 1,
+        });
+      }
+
+      if (filas.length === 0) {
+        toast.avisar('No se encontraron filas válidas para importar.', 'alerta');
+        return;
+      }
+
+      // -------------------------------------------------------------------
+      // 2) Categorías y subcategorías (se crean las que falten)
+      // -------------------------------------------------------------------
+      if (usarCategoriasExcel) {
+        const { data: catsDB } = await supabase.from('categorias').select('*');
+        const idsCats = new Set((catsDB || []).map((c: any) => String(c.id).toLowerCase()));
+        const sectores = Array.from(new Set(filas.map(f => f.sector).filter(Boolean))) as string[];
+
+        for (const sector of sectores) {
+          const id = idCategoriaDe(sector);
+          if (idsCats.has(id)) continue;
+          const { data, error } = await supabase
+            .from('categorias')
+            .insert([{ id, label: capitalizar(sector.toLowerCase()) }])
+            .select()
+            .single();
+          if (error) throw new Error(`Creando categoría "${sector}": ${error.message}`);
+          idsCats.add(id);
+          if (data) setListaCategorias((prev: any[]) => [...prev, data]);
+        }
+
+        const { data: subsDB } = await supabase.from('subcategorias').select('*');
+        const clavesSubs = new Set(
+          (subsDB || []).map((s: any) => `${String(s.categoria).toLowerCase()}|${String(s.nombre).trim().toLowerCase()}`)
+        );
+
+        for (const fila of filas) {
+          if (!fila.sector || !fila.categoriaExcel) continue;
+          const catId = idCategoriaDe(fila.sector);
+          const clave = `${catId}|${fila.categoriaExcel.toLowerCase()}`;
+          if (clavesSubs.has(clave)) continue;
+          const { error } = await supabase
+            .from('subcategorias')
+            .insert([{ categoria: catId, nombre: fila.categoriaExcel }]);
+          if (error) throw new Error(`Creando subcategoría "${fila.categoriaExcel}": ${error.message}`);
+          clavesSubs.add(clave);
+        }
+
+        onCarpetasCreadas?.();
+      }
+
+      // -------------------------------------------------------------------
+      // 3) Imágenes de referencia por subcategoría (si ya existen)
+      // -------------------------------------------------------------------
+      let placeholders = new Set<string>();
+      try {
+        const { data: archivos } = await supabase.storage.from('productos-imagenes').list('placeholders');
+        placeholders = new Set((archivos || []).map((a: any) => String(a.name)));
+      } catch { /* sin storage se importa sin imagen */ }
+
+      // -------------------------------------------------------------------
+      // 4) Comparar con el stock actual y armar los registros
+      // -------------------------------------------------------------------
       const mapaExistentes = new Map<string, any>();
       const mapaCodigos = new Map<string, any>();
       (stock || []).forEach((item: any) => {
-         if (item.nombre) mapaExistentes.set(item.nombre.trim().toLowerCase(), item);
-         if (item.codigo) mapaCodigos.set(item.codigo.trim().toLowerCase(), item);
+        if (item.nombre) mapaExistentes.set(item.nombre.trim().toLowerCase(), item);
+        if (item.codigo) mapaCodigos.set(item.codigo.trim().toLowerCase(), item);
       });
 
+      const nombresUsados = new Set<string>(
+        (stock || []).map((p: any) => String(p.nombre || '').trim().toLowerCase()).filter(Boolean)
+      );
       const mapaActualizar = new Map<string, any>();
       const mapaNuevos = new Map<string, any>();
 
-      for (let i = filaCabecera + 1; i < datosCrudos.length; i++) {
-         const row = datosCrudos[i];
-         if (!row || row.length === 0) continue;
+      for (const fila of filas) {
+        const existente =
+          (fila.codigo ? mapaCodigos.get(fila.codigo.toLowerCase()) : null) ||
+          mapaExistentes.get(fila.nombre.toLowerCase());
 
-         let nombreProducto = row[Number(colNombre)] ? String(row[Number(colNombre)]).trim() : '';
-         if (!nombreProducto || nombreProducto.length < 2 || nombreProducto.toLowerCase().includes('nombre') || nombreProducto.toLowerCase().includes('precio')) continue;
+        const catId = usarCategoriasExcel
+          ? (fila.sector ? idCategoriaDe(fila.sector) : '')
+          : (categoriaSeleccionada || '');
+        const subNombre = usarCategoriasExcel
+          ? (fila.categoriaExcel ? fila.categoriaExcel.toLowerCase() : null)
+          : (subcategoriaSeleccionada || null);
+        const subsubNombre = usarCategoriasExcel ? null : (subsubSeleccionada || null);
 
-         let codigoVal = (colCodigo !== '' && row[Number(colCodigo)]) ? String(row[Number(colCodigo)]).trim() : '';
-         let codigoProducto = codigoVal || null; 
-         
-         const datosPrecio: any = {};
-         if (colCosto !== '' && row[Number(colCosto)] !== undefined) datosPrecio.precio_costo = limpiarPrecio(row[Number(colCosto)]);
-         if (colIva !== '' && row[Number(colIva)] !== undefined) datosPrecio.precio_iva = limpiarPrecio(row[Number(colIva)]);
-         if (colMayorista !== '' && row[Number(colMayorista)] !== undefined) datosPrecio.precio_mayorista = limpiarPrecio(row[Number(colMayorista)]);
-         if (colMinorista !== '' && row[Number(colMinorista)] !== undefined) datosPrecio.precio_minorista = limpiarPrecio(row[Number(colMinorista)]);
-         if (colPromo !== '' && row[Number(colPromo)] !== undefined) {
-            const promoVal = String(row[Number(colPromo)]).trim().toLowerCase();
-            datosPrecio.precio_promo = promoVal || null;
-         }
+        let imagen: string | null = null;
+        if (catId && subNombre) {
+          const archivo = `${catId}-${slugTexto(subNombre)}.svg`;
+          if (placeholders.has(archivo)) {
+            imagen = `/storage/v1/object/public/productos-imagenes/placeholders/${archivo}`;
+          }
+        }
 
-         const nombreKey = nombreProducto.toLowerCase();
-         let productoExistente = mapaExistentes.get(nombreKey);
-         if (!productoExistente && codigoProducto) {
-             productoExistente = mapaCodigos.get(codigoProducto.toLowerCase());
-         }
+        if (existente) {
+          if (mapaActualizar.has(existente.id)) continue;
+          const payload: any = {
+            id: existente.id,
+            categoria: catId,
+            subcategoria: subNombre,
+            subsubcategoria: subsubNombre,
+            unidades_por_bulto: fila.unidadesBulto,
+            ultima_actualizacion: new Date().toLocaleString(),
+          };
+          if (fila.codigo) payload.codigo = fila.codigo;
+          if (fila.datosPrecio.precio_costo !== undefined) payload.precio_costo = fila.datosPrecio.precio_costo;
+          if (fila.datosPrecio.precio_iva !== undefined) payload.precio_iva = fila.datosPrecio.precio_iva;
+          if (fila.datosPrecio.precio_mayorista !== undefined) payload.precio_mayorista = fila.datosPrecio.precio_mayorista;
+          if (fila.datosPrecio.precio_minorista !== undefined) payload.precio_minorista = fila.datosPrecio.precio_minorista;
+          if (fila.datosPrecio.precio_promo !== undefined) payload.precio_promo = fila.datosPrecio.precio_promo;
+          if (imagen) payload.imagen_url = imagen;
+          mapaActualizar.set(existente.id, payload);
+          continue;
+        }
 
-         if (productoExistente) {
-             if (!mapaActualizar.has(productoExistente.id)) {
-                 mapaActualizar.set(productoExistente.id, {
-                     id: productoExistente.id,
-                     codigo: codigoProducto || productoExistente.codigo,
-                     ...datosPrecio,
-                     categoria: categoriaSeleccionada || '',
-                     subcategoria: subcategoriaSeleccionada || null,
-                     subsubcategoria: subsubSeleccionada || null,
-                 });
-             }
-         } else {
-             if (!mapaNuevos.has(nombreKey)) {
-                 mapaNuevos.set(nombreKey, {
-                     codigo: codigoProducto,
-                     nombre: nombreProducto,
-                     ...datosPrecio,
-                     categoria: categoriaSeleccionada || '',
-                     subcategoria: subcategoriaSeleccionada || null,
-                     subsubcategoria: subsubSeleccionada || null,
-                     imagen_url: null,
-                     variedades: [],
-                     sin_stock: false,
-                 });
-             }
-         }
+        // El nombre es único en la base: si se repite, se agrega el código.
+        let nombreFinal = fila.nombre;
+        if (nombresUsados.has(nombreFinal.toLowerCase())) {
+          const sufijo = fila.codigo || String(mapaNuevos.size + 1);
+          nombreFinal = `${fila.nombre} (${sufijo})`;
+          let intento = 2;
+          while (nombresUsados.has(nombreFinal.toLowerCase())) {
+            nombreFinal = `${fila.nombre} (${sufijo}-${intento++})`;
+          }
+        }
+        nombresUsados.add(nombreFinal.toLowerCase());
+
+        mapaNuevos.set(nombreFinal.toLowerCase(), {
+          codigo: fila.codigo || null,
+          nombre: nombreFinal,
+          ...fila.datosPrecio,
+          categoria: catId,
+          subcategoria: subNombre,
+          subsubcategoria: subsubNombre,
+          unidades_por_bulto: fila.unidadesBulto,
+          imagen_url: imagen,
+          variedades: [],
+          sin_stock: false,
+          visible_web: true,
+        });
       }
 
-      const registrosParaActualizar = Array.from(mapaActualizar.values()).map(p => {
-         const payload: any = {
-             id: p.id,
-             categoria: categoriaSeleccionada || '',
-             subcategoria: subcategoriaSeleccionada || null,
-             subsubcategoria: subsubSeleccionada || null,
-             ultima_actualizacion: new Date().toLocaleString()
-         };
-         if (p.codigo !== undefined) payload.codigo = p.codigo;
-         if (p.precio_costo !== undefined) payload.precio_costo = p.precio_costo;
-         if (p.precio_iva !== undefined) payload.precio_iva = p.precio_iva;
-         if (p.precio_mayorista !== undefined) payload.precio_mayorista = p.precio_mayorista;
-         if (p.precio_minorista !== undefined) payload.precio_minorista = p.precio_minorista;
-         if (p.precio_promo !== undefined) payload.precio_promo = p.precio_promo;
-         return payload;
-      });
-
+      const registrosParaActualizar = Array.from(mapaActualizar.values());
       const registrosParaCrear = Array.from(mapaNuevos.values());
 
       let totalModificados = 0;
@@ -331,22 +475,32 @@ function ModalImportarExcel({ isOpen, onClose, categorias, stock, setStock, dark
       if (registrosParaActualizar.length > 0) {
          for (const reg of registrosParaActualizar) {
             let { error: errUp } = await supabase.from('stock').update(reg).eq('id', reg.id);
+            if (errUp && /unidades_por_bulto/i.test(String(errUp.message || ''))) {
+               const sinBulto = { ...reg };
+               delete sinBulto.unidades_por_bulto;
+               ({ error: errUp } = await supabase.from('stock').update(sinBulto).eq('id', reg.id));
+            }
             if (errUp && /column|schema cache/i.test(String(errUp.message || ''))) {
                const sinNivel3 = { ...reg };
                delete sinNivel3.subsubcategoria;
+               delete sinNivel3.unidades_por_bulto;
                ({ error: errUp } = await supabase.from('stock').update(sinNivel3).eq('id', reg.id));
             }
             if (errUp) throw new Error(`Error al actualizar: ${errUp.message}`);
             totalModificados++;
          }
       }
-      
+
       if (registrosParaCrear.length > 0) {
          for (let i = 0; i < registrosParaCrear.length; i += 500) {
             const chunk = registrosParaCrear.slice(i, i + 500);
             let { data: dataIns, error: errIns } = await supabase.from('stock').upsert(chunk, { onConflict: 'nombre' }).select();
+            if (errIns && /unidades_por_bulto/i.test(String(errIns.message || ''))) {
+               const sinBulto = chunk.map(r => { const copia = { ...r }; delete copia.unidades_por_bulto; return copia; });
+               ({ data: dataIns, error: errIns } = await supabase.from('stock').upsert(sinBulto, { onConflict: 'nombre' }).select());
+            }
             if (errIns && /column|schema cache/i.test(String(errIns.message || ''))) {
-               const sinNivel3 = chunk.map(r => { const copia = { ...r }; delete copia.subsubcategoria; return copia; });
+               const sinNivel3 = chunk.map(r => { const copia = { ...r }; delete copia.subsubcategoria; delete copia.unidades_por_bulto; return copia; });
                ({ data: dataIns, error: errIns } = await supabase.from('stock').upsert(sinNivel3, { onConflict: 'nombre' }).select());
             }
             if (errIns) throw new Error(`Error al insertar productos nuevos: ${errIns.message}`);
@@ -370,7 +524,14 @@ function ModalImportarExcel({ isOpen, onClose, categorias, stock, setStock, dark
          return Array.from(mapa.values());
       });
 
-      setSel({ cat: categoriaSeleccionada, sub: subcategoriaSeleccionada ? subcategoriaSeleccionada.toLowerCase() : null, subsub: subsubSeleccionada || null });
+      const primera = filas[0];
+      setSel({
+        cat: usarCategoriasExcel ? idCategoriaDe(primera.sector) : categoriaSeleccionada,
+        sub: (usarCategoriasExcel ? primera.categoriaExcel : subcategoriaSeleccionada)
+          ? String(usarCategoriasExcel ? primera.categoriaExcel : subcategoriaSeleccionada).toLowerCase()
+          : null,
+        subsub: usarCategoriasExcel ? null : (subsubSeleccionada || null),
+      });
       toast.exito(`Importación finalizada. Productos actualizados: ${totalModificados} · Nuevos creados: ${totalCreados}`, 8000);
       onClose();
     } catch (err: any) { 
@@ -564,27 +725,70 @@ function ModalImportarExcel({ isOpen, onClose, categorias, stock, setStock, dark
               </div>
               <div style={{ gridColumn: '1 / -1' }}>
                 <label style={{ fontSize: '0.85rem', fontWeight: 800, display: 'block', marginBottom: '6px', color: '#3b82f6' }}>2. Categoría / Subcategoría / Sub-subcategoría destino:</label>
-                <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-                  <select value={categoriaSeleccionada} onChange={e => manejarCambioCategoria(e.target.value)} style={{ flex: '1 1 220px', minWidth: 0, padding: '10px', borderRadius: '8px', border: `1px solid ${themeBorder}`, background: themeInput, color: themeText }}>
-                    {listaCategorias.map((c: any) => <option key={c.id} value={c.id}>{c.label}</option>)}
-                    <option value="NUEVA">➕ Crear categoría...</option>
-                  </select>
-                  <select value={subcategoriaSeleccionada} onChange={e => manejarCambioSubcategoria(e.target.value)} style={{ flex: '1 1 220px', minWidth: 0, padding: '10px', borderRadius: '8px', border: `1px solid ${themeBorder}`, background: themeInput, color: themeText }}>
-                    <option value="">(Sin subcategoría)</option>
-                    {subcategoriasFiltradas.map(s => <option key={s.id} value={s.nombre.toLowerCase()}>{s.nombre}</option>)}
-                    <option value="NUEVA">➕ Crear subcategoría...</option>
-                  </select>
-                  <select
-                    value={subcategoriaSeleccionada ? subsubSeleccionada : ''}
-                    disabled={!subcategoriaSeleccionada}
-                    onChange={e => manejarCambioSubsub(e.target.value)}
-                    style={{ flex: '1 1 220px', minWidth: 0, padding: '10px', borderRadius: '8px', border: `1px solid ${subcategoriaSeleccionada ? themeBorder : themeBorder}`, background: subcategoriaSeleccionada ? themeInput : (darkMode ? '#0f172a' : '#e2e8f0'), color: subcategoriaSeleccionada ? themeText : themeBorder, cursor: subcategoriaSeleccionada ? 'pointer' : 'not-allowed', opacity: subcategoriaSeleccionada ? 1 : 0.8 }}
-                  >
-                    <option value="">{subcategoriaSeleccionada ? '(Sin sub-subcategoría)' : 'Elegí una subcategoría'}</option>
-                    {subsubsFiltradas.map(s => <option key={s.id} value={String(s.nombre).trim().toLowerCase()}>{s.nombre}</option>)}
-                    <option value="NUEVA">➕ Crear subcarpeta...</option>
-                  </select>
-                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setUsarCategoriasExcel(v => !v)}
+                  style={{
+                    marginBottom: '10px',
+                    padding: '9px 16px',
+                    borderRadius: '999px',
+                    border: 'none',
+                    fontWeight: 800,
+                    fontSize: '0.78rem',
+                    cursor: 'pointer',
+                    backgroundColor: usarCategoriasExcel ? '#8b5cf6' : (darkMode ? '#334155' : '#e2e8f0'),
+                    color: usarCategoriasExcel ? '#fff' : themeText
+                  }}
+                >
+                  {usarCategoriasExcel ? '🏷️ Categorías del Excel: ACTIVADO' : '🏷️ Usar las categorías del Excel (Sector / Categoría)'}
+                </button>
+
+                {usarCategoriasExcel ? (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                    <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                      <div style={{ flex: '1 1 220px', minWidth: 0 }}>
+                        <label style={{ fontSize: '0.72rem', fontWeight: 700, display: 'block', marginBottom: '4px' }}>Columna Sector → Categoría:</label>
+                        <select value={colSector} onChange={e => setColSector(e.target.value)} style={{ width: '100%', padding: '10px', borderRadius: '8px', border: `1px solid ${themeBorder}`, background: themeInput, color: themeText }}>
+                          <option value="">Seleccionar...</option>
+                          {columnasDetectadas.map((col, idx) => <option key={idx} value={idx}>{col}</option>)}
+                        </select>
+                      </div>
+                      <div style={{ flex: '1 1 220px', minWidth: 0 }}>
+                        <label style={{ fontSize: '0.72rem', fontWeight: 700, display: 'block', marginBottom: '4px' }}>Columna Categoría → Subcategoría:</label>
+                        <select value={colCategoriaExcel} onChange={e => setColCategoriaExcel(e.target.value)} style={{ width: '100%', padding: '10px', borderRadius: '8px', border: `1px solid ${themeBorder}`, background: themeInput, color: themeText }}>
+                          <option value="">Seleccionar...</option>
+                          {columnasDetectadas.map((col, idx) => <option key={idx} value={idx}>{col}</option>)}
+                        </select>
+                      </div>
+                    </div>
+                    <span style={{ fontSize: '0.76rem', color: darkMode ? '#94a3b8' : '#64748b' }}>
+                      Las categorías y subcategorías que no existan se crean automáticamente.
+                    </span>
+                  </div>
+                ) : (
+                  <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                    <select value={categoriaSeleccionada} onChange={e => manejarCambioCategoria(e.target.value)} style={{ flex: '1 1 220px', minWidth: 0, padding: '10px', borderRadius: '8px', border: `1px solid ${themeBorder}`, background: themeInput, color: themeText }}>
+                      {listaCategorias.map((c: any) => <option key={c.id} value={c.id}>{c.label}</option>)}
+                      <option value="NUEVA">➕ Crear categoría...</option>
+                    </select>
+                    <select value={subcategoriaSeleccionada} onChange={e => manejarCambioSubcategoria(e.target.value)} style={{ flex: '1 1 220px', minWidth: 0, padding: '10px', borderRadius: '8px', border: `1px solid ${themeBorder}`, background: themeInput, color: themeText }}>
+                      <option value="">(Sin subcategoría)</option>
+                      {subcategoriasFiltradas.map(s => <option key={s.id} value={s.nombre.toLowerCase()}>{s.nombre}</option>)}
+                      <option value="NUEVA">➕ Crear subcategoría...</option>
+                    </select>
+                    <select
+                      value={subcategoriaSeleccionada ? subsubSeleccionada : ''}
+                      disabled={!subcategoriaSeleccionada}
+                      onChange={e => manejarCambioSubsub(e.target.value)}
+                      style={{ flex: '1 1 220px', minWidth: 0, padding: '10px', borderRadius: '8px', border: `1px solid ${subcategoriaSeleccionada ? themeBorder : themeBorder}`, background: subcategoriaSeleccionada ? themeInput : (darkMode ? '#0f172a' : '#e2e8f0'), color: subcategoriaSeleccionada ? themeText : themeBorder, cursor: subcategoriaSeleccionada ? 'pointer' : 'not-allowed', opacity: subcategoriaSeleccionada ? 1 : 0.8 }}
+                    >
+                      <option value="">{subcategoriaSeleccionada ? '(Sin sub-subcategoría)' : 'Elegí una subcategoría'}</option>
+                      {subsubsFiltradas.map(s => <option key={s.id} value={String(s.nombre).trim().toLowerCase()}>{s.nombre}</option>)}
+                      <option value="NUEVA">➕ Crear subcarpeta...</option>
+                    </select>
+                  </div>
+                )}
               </div>
             </div>
           )}
@@ -664,6 +868,31 @@ function ModalImportarExcel({ isOpen, onClose, categorias, stock, setStock, dark
                       {columnasDetectadas.map((col, idx) => <option key={idx} value={idx}>{col}</option>)}
                     </select>
                   </div>
+                  <div>
+                    <label style={{ fontSize: '0.75rem', fontWeight: 700, display: 'block', marginBottom: '4px' }}>Unidad por bulto:</label>
+                    <select value={colUnidadBulto} onChange={e => setColUnidadBulto(e.target.value)} style={{ width: '100%', padding: '8px', borderRadius: '6px', border: `1px solid ${themeBorder}`, background: themeInput, color: themeText }}>
+                      <option value="">Ninguno</option>
+                      {columnasDetectadas.map((col, idx) => <option key={idx} value={idx}>{col}</option>)}
+                    </select>
+                  </div>
+                </div>
+
+                <div style={{ marginTop: '14px', padding: '12px 14px', borderRadius: '12px', border: `1px dashed ${themeBorder}`, display: 'flex', gap: '12px', alignItems: 'center', flexWrap: 'wrap' }}>
+                  <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', fontSize: '0.82rem', fontWeight: 700, color: themeText }}>
+                    <input type="checkbox" checked={calcularMinorista} onChange={e => setCalcularMinorista(e.target.checked)} style={{ width: '16px', height: '16px', cursor: 'pointer' }} />
+                    Calcular Minorista desde Mayorista
+                  </label>
+                  {calcularMinorista && (
+                    <>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                        <input type="number" min="0" step="0.5" value={recargoMinorista} onChange={e => setRecargoMinorista(e.target.value)} style={{ width: '82px', padding: '8px', borderRadius: '8px', border: `1px solid ${themeBorder}`, background: themeInput, color: themeText }} />
+                        <span style={{ fontSize: '0.82rem', fontWeight: 700, color: themeText }}>% de recargo</span>
+                      </div>
+                      <span style={{ fontSize: '0.78rem', color: darkMode ? '#94a3b8' : '#64748b' }}>
+                        Ej: mayorista $100.000 → minorista ${(100000 * (1 + (Number(recargoMinorista) || 0) / 100)).toLocaleString('es-AR')}
+                      </span>
+                    </>
+                  )}
                 </div>
               </div>
 
@@ -971,6 +1200,14 @@ function ModalDetalle({ item, darkMode, onClose, onEdit, onDelete, obtenerLabelC
                 <div style={{ fontSize: '1.2rem', fontWeight: '800', color: p.color }}>${Number(p.value || 0).toLocaleString('es-AR')}</div>
               </div>
             ))}
+            {Number(item.unidades_por_bulto) > 1 && (
+              <div style={{ padding: '12px 14px', borderRadius: '14px', backgroundColor: theme.bg, border: `1px solid ${theme.border}`, gridColumn: 'span 2' }}>
+                <div style={{ fontSize: '0.68rem', color: theme.subtext, fontWeight: '700', textTransform: 'uppercase', marginBottom: '4px' }}>Unidad por bulto</div>
+                <div style={{ fontSize: '1.05rem', fontWeight: '800', color: '#f59e0b' }}>
+                  {Number(item.unidades_por_bulto)} u. · Precio bulto ${(Number(item.precio_mayorista || 0) * Number(item.unidades_por_bulto)).toLocaleString('es-AR')}
+                </div>
+              </div>
+            )}
             {precioPromo && (
               <div style={{ padding: '12px 14px', borderRadius: '14px', backgroundColor: darkMode ? 'rgba(244,63,94,0.1)' : '#fff1f2', border: `1px solid #fda4af`, gridColumn: 'span 2' }}>
                 <div style={{ fontSize: '0.68rem', color: '#f43f5e', fontWeight: '700', textTransform: 'uppercase', marginBottom: '4px' }}>Promoción</div>
@@ -1459,7 +1696,7 @@ function PanelCarpetas({
 export default function Stock({ stock = [], setStock, darkMode = true }: any) {
   const toast = useToast();
   const { confirmar } = toast;
-  const [form, setForm] = useState({ id: '', codigo: '', nombre: '', precio_costo: '', precio_iva: '', precio_mayorista: '', precio_minorista: '', precio_promo: '', imagen_url: '', categoria: '', subcategoria: '', subsubcategoria: '', variedades: [] as Variedad[], sin_stock: false });
+  const [form, setForm] = useState({ id: '', codigo: '', nombre: '', precio_costo: '', precio_iva: '', precio_mayorista: '', precio_minorista: '', precio_promo: '', imagen_url: '', categoria: '', subcategoria: '', subsubcategoria: '', unidades_por_bulto: '', variedades: [] as Variedad[], sin_stock: false });
   const [editando, setEditando] = useState(false);
   const [imagenArchivo, setImagenArchivo] = useState<File | null>(null);
   const [subiendoImagen, setSubiendoImagen] = useState(false);
@@ -2385,6 +2622,7 @@ export default function Stock({ stock = [], setStock, darkMode = true }: any) {
       categoria: form.categoria.toLowerCase().trim(),
       subcategoria: form.subcategoria ? form.subcategoria.toLowerCase().trim() : null,
       subsubcategoria: form.subsubcategoria ? form.subsubcategoria.toLowerCase().trim() : null,
+      unidades_por_bulto: form.unidades_por_bulto !== '' ? Number(form.unidades_por_bulto) : 1,
       imagen_url: normalizarUrlImagen(imagenFinal) || null,
       variedades: (form.variedades || []).filter(v => v.nombre.trim() !== '').map((v: Variedad) => {
         const salida: any = { id: v.id, nombre: v.nombre.trim(), codigo: v.codigo.trim(), imagen_url: normalizarUrlImagen(v.imagen_url) };
@@ -2420,7 +2658,7 @@ export default function Stock({ stock = [], setStock, darkMode = true }: any) {
   };
 
   const resetForm = () => {
-    setForm({ id: '', codigo: '', nombre: '', precio_costo: '', precio_iva: '', precio_mayorista: '', precio_minorista: '', precio_promo: '', imagen_url: '', categoria: '', subcategoria: '', subsubcategoria: '', variedades: [], sin_stock: false });
+    setForm({ id: '', codigo: '', nombre: '', precio_costo: '', precio_iva: '', precio_mayorista: '', precio_minorista: '', precio_promo: '', imagen_url: '', categoria: '', subcategoria: '', subsubcategoria: '', unidades_por_bulto: '', variedades: [], sin_stock: false });
     setImagenArchivo(null); setEditando(false); if (fileInputRef.current) fileInputRef.current.value = '';
     setMostrarModalFormulario(false);
   };
@@ -2437,6 +2675,7 @@ export default function Stock({ stock = [], setStock, darkMode = true }: any) {
       precio_costo: item.precio_costo ?? '', precio_iva: item.precio_iva ?? '', precio_mayorista: item.precio_mayorista ?? '', precio_minorista: item.precio_minorista ?? '',
       precio_promo: item.precio_promo || '', imagen_url: item.imagen_url || '',       categoria: item.categoria || '', subcategoria: item.subcategoria || '',
       subsubcategoria: item.subsubcategoria || '',
+      unidades_por_bulto: item.unidades_por_bulto ?? '',
       variedades: Array.isArray(item.variedades) ? item.variedades : [],
       sin_stock: item.sin_stock || false
     });
@@ -2946,7 +3185,7 @@ export default function Stock({ stock = [], setStock, darkMode = true }: any) {
       {productoSeleccionado && <ModalDetalle item={productoSeleccionado} darkMode={darkMode} onClose={() => setProductoSeleccionado(null)} onEdit={activarEdicion} onDelete={borrarItem} obtenerLabelCategoria={obtenerLabelCategoria} onCodigoChange={actualizarCodigoProducto} onAjustarPrecio={ajustarPrecioPorcentaje} />}
       {mostrarModalCategorias && <ModalCategorias categorias={categorias} darkMode={darkMode} onClose={() => setMostrarModalCategorias(false)} crearCategoria={crearCategoria} actualizarCategoria={actualizarCategoria} eliminarCategoria={eliminarCategoria} />}
 
-      <ModalImportarExcel isOpen={mostrarModalImportar} onClose={() => setMostrarModalImportar(false)} categorias={categorias} stock={stock} setStock={setStock} darkMode={darkMode} setSel={setSel} />
+      <ModalImportarExcel isOpen={mostrarModalImportar} onClose={() => setMostrarModalImportar(false)} categorias={categorias} stock={stock} setStock={setStock} darkMode={darkMode} setSel={setSel} onCarpetasCreadas={() => { cargarCategorias(); cargarSubcategorias(); }} />
 
       {modalCategoria !== undefined && (
         <ModalCategoria

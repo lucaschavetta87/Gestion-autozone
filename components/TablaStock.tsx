@@ -43,6 +43,11 @@ export default function TablaStock({
               <div>IVA: <strong>${item.precio_iva}</strong></div>
               <div style={{ color: '#8b5cf6' }}>May: <strong>${item.precio_mayorista}</strong></div>
               <div style={{ color: '#10b981' }}>Min: <strong>${precioMinorista(item)}</strong></div>
+              {Number(item.unidades_por_bulto) > 1 && (
+                <div style={{ gridColumn: 'span 2', color: '#f59e0b' }}>
+                  Bulto: <strong>{Number(item.unidades_por_bulto)} u. · ${(Number(item.precio_mayorista || 0) * Number(item.unidades_por_bulto)).toLocaleString('es-AR')}</strong>
+                </div>
+              )}
               <div style={{ gridColumn: 'span 2', color: theme.subtext }}>Cat: <strong>{obtenerLabelCategoria(item.categoria)}</strong></div>
               {item.precio_promo && <div style={{ color: '#f43f5e', gridColumn: 'span 2' }}>Promo: <strong>{item.precio_promo}</strong></div>}
             </div>
@@ -100,7 +105,14 @@ export default function TablaStock({
               <td style={{ padding: '10px 4px', textAlign: 'center' }}>
                 <OjoVisibilidad visible={item.visible_web !== false} tipo="producto" oscuro={darkMode} onToggle={() => onAlternarVisibilidad && onAlternarVisibilidad(item)} />
               </td>
-              <td style={{ padding: '14px 12px', color: theme.text, fontWeight: '600', maxWidth: '260px', opacity: item.visible_web === false ? 0.45 : 1 }}>{item.nombre}</td>
+              <td style={{ padding: '14px 12px', color: theme.text, fontWeight: '600', maxWidth: '260px', opacity: item.visible_web === false ? 0.45 : 1 }}>
+                {item.nombre}
+                {Number(item.unidades_por_bulto) > 1 && (
+                  <div style={{ fontSize: '0.72rem', color: '#f59e0b', fontWeight: 600 }}>
+                    Bulto: {Number(item.unidades_por_bulto)} u. · ${(Number(item.precio_mayorista || 0) * Number(item.unidades_por_bulto)).toLocaleString('es-AR')}
+                  </div>
+                )}
+              </td>
               <td style={{ color: theme.subtext, fontSize: '0.85rem' }}>{obtenerLabelCategoria(item.categoria)}</td>
               <td style={{ textAlign: 'right', color: theme.subtext }} className="precio">${Number(item.precio_costo || 0).toLocaleString('es-AR')}</td>
               <td style={{ textAlign: 'right', color: theme.subtext }} className="precio">${Number(item.precio_iva || 0).toLocaleString('es-AR')}</td>
