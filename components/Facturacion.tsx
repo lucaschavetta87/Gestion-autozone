@@ -110,7 +110,7 @@ export default function Facturacion({ darkMode = true }: { darkMode?: boolean })
       return;
     }
 
-    const lista = (data as Emisor[]) || [];
+    const lista = ((data as Emisor[]) || []).slice(0, 2);
     setEmisores(lista);
     setActivoId((prev) => {
       const candidato = seleccionar ?? prev;
@@ -197,20 +197,6 @@ export default function Facturacion({ darkMode = true }: { darkMode?: boolean })
     }
     toast.exito('Configuración del emisor guardada.');
     await cargarEmisores(Number(form.id) || undefined);
-  };
-
-  const agregarEmisor = async () => {
-    const nombre = `Emisor ${emisores.length + 1}`;
-    const { data, error } = await supabase
-      .from('facturacion_emisores')
-      .insert([{ nombre }])
-      .select()
-      .single();
-    if (error || !data) {
-      toast.error('No se pudo crear el emisor.');
-      return;
-    }
-    await cargarEmisores(data.id);
   };
 
   const probarConexion = () => {
@@ -317,22 +303,6 @@ export default function Facturacion({ darkMode = true }: { darkMode?: boolean })
             </button>
           );
         })}
-        <button
-          type="button"
-          onClick={agregarEmisor}
-          style={{
-            padding: '10px 16px',
-            borderRadius: '12px',
-            border: `1px dashed ${theme.border}`,
-            backgroundColor: 'transparent',
-            color: theme.subtext,
-            fontWeight: 800,
-            fontSize: '0.85rem',
-            cursor: 'pointer',
-          }}
-        >
-          ➕ Agregar emisor
-        </button>
       </div>
 
       {cargando ? (
