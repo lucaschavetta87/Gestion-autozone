@@ -23,6 +23,7 @@ const SECCIONES_SISTEMA = [
   { id: 'ventas', label: '🛒 Ventas Minoristas Mostrador' },
   { id: 'ventas_mayoristas', label: '🏢 Ventas Mayoristas Gremio' },
   { id: 'pedidos_web', label: '🌐 Pedidos Web' },
+  { id: 'facturacion', label: '🧾 Facturación' },
   { id: 'caja', label: '🏦 Cierre de Caja y Auditoría' },
   { id: 'portada_web', label: '🖼️ Control de la Portada Web' }
 ];

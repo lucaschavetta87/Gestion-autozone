@@ -13,6 +13,7 @@ import ClientesCC from "../components/ClientesCC";
 import CierreCaja from "../components/CierreCaja";
 import GestionUsuarios from "../components/GestiondeUsuarios"; 
 import PedidosWeb from "../components/PedidosWeb";
+import Facturacion from "../components/Facturacion";
 
 import MercadoLibre from "../components/MercadoLibre";
 import { paddingContenido } from "../lib/ui";
@@ -24,7 +25,7 @@ import { useTema } from "../components/ui/TemaGlobal";
 interface StockItem { id: number; nombre: string; cantidad: number; [key: string]: any; }
 interface Venta { id: number; fecha?: string | null; total?: number | string | null; metodo_pago?: string | null; descuento?: number | string | null; items?: any; [key: string]: any; }
 
-type TabKey = "inicio" | "stock" | "ventas" | "ventas_mayoristas" | "pedidos_web" | "clientes" | "caja" | "usuarios" | "pagina_web" | "portada_web" | "mercadolibre";
+type TabKey = "inicio" | "stock" | "ventas" | "ventas_mayoristas" | "pedidos_web" | "clientes" | "caja" | "usuarios" | "pagina_web" | "portada_web" | "mercadolibre" | "facturacion";
 
 const APP_TITLE = "AUTO ZONE";
 
@@ -112,7 +113,7 @@ export default function Home() {
       setUsuarioActivo({
         nombre: "Administrador",
         username: "admin",
-        permisos: ["inicio", "stock", "ventas", "ventas_mayoristas", "pedidos_web", "clientes", "caja", "usuarios", "portada_web", "mercadolibre"]
+        permisos: ["inicio", "stock", "ventas", "ventas_mayoristas", "pedidos_web", "clientes", "caja", "usuarios", "portada_web", "mercadolibre", "facturacion"]
       });
       setIsAuthenticated(true);
       return;
@@ -337,6 +338,10 @@ export default function Home() {
 
               {activeTab === "mercadolibre" && tienePermiso("mercadolibre") && (
                 <MercadoLibre darkMode={darkMode} />
+              )}
+
+              {activeTab === "facturacion" && tienePermiso("facturacion") && (
+                <Facturacion darkMode={darkMode} />
               )}
               
             </div>

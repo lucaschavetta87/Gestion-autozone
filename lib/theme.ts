@@ -158,6 +158,7 @@ export const TITULOS_APP: Record<string, string> = {
   pedidos_web: 'Pedidos Web',
   clientes: 'Cuenta Corriente',
   caja: 'Cierre de Caja',
+  facturacion: 'Facturación',
   usuarios: 'Gestión de Usuarios',
   pagina_web: 'Página Web',
   portada_web: 'Control Portada'

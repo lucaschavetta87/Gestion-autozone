@@ -33,7 +33,8 @@ export const SECCIONES = [
     items: [
       { key: 'stock', label: 'Productos', icono: 'Inventario' as const, permiso: 'stock' },
       { key: 'clientes', label: 'Cuenta Corriente', icono: 'CuentaCorriente' as const, permiso: 'clientes' },
-      { key: 'caja', label: 'Cierre de Caja', icono: 'Caja' as const, permiso: 'caja' }
+      { key: 'caja', label: 'Cierre de Caja', icono: 'Caja' as const, permiso: 'caja' },
+      { key: 'facturacion', label: 'Facturación', icono: 'Documento' as const, permiso: 'facturacion' }
     ]
   },
   {
